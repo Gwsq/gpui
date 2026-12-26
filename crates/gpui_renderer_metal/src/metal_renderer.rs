@@ -3489,6 +3489,51 @@ fragment float4 backdrop_test_invert(Out in [[stage_in]], constant float4 &area 
         Ok(())
     }
 
+    #[test]
+    fn a_nearby_backdrop_within_blur_reach_samples_an_earlier_backdrop() -> Result<()> {
+        let mut renderer = MetalRenderer::new_headless(Default::default())?;
+        let mut scene = Scene::default();
+        scene.insert_primitive(solid(0., 0., 200., 200., gpui::red()));
+        insert_shaded_backdrop(
+            &mut renderer,
+            &mut scene,
+            [0., 0., 50., 50.],
+            BackdropBlur {
+                sigma: 0.,
+                linear: false,
+            },
+            "backdrop_test_invert",
+        )?;
+        insert_shaded_backdrop(
+            &mut renderer,
+            &mut scene,
+            [55., 0., 50., 50.],
+            BackdropBlur {
+                sigma: 10.,
+                linear: false,
+            },
+            "backdrop_test_invert",
+        )?;
+        scene.finish();
+
+        let groups = custom::groups(&scene.customs).map(<[_]>::len);
+        assert_eq!(groups.collect::<Vec<_>>(), [1, 1]);
+
+        let image =
+            renderer.render_scene_to_image(&scene, size(DevicePixels(200), DevicePixels(200)))?;
+        let bytes = image.as_bytes();
+        let at = |x: usize, y: usize| {
+            let i = (y * 200 + x) * 4;
+            [bytes[i + 2], bytes[i + 1], bytes[i]]
+        };
+        assert_eq!(at(25, 25), [0, 255, 255]);
+        assert!(
+            at(56, 25)[0] > 0,
+            "the second backdrop should blur the cyan pixels drawn by the first backdrop"
+        );
+        Ok(())
+    }
+
     fn make_quad_scene(quads: &[(f32, f32, f32, f32, gpui::Hsla)]) -> Scene {
         let mut scene = Scene::default();
         for &(x, y, w, h, color) in quads {

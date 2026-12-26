@@ -271,8 +271,23 @@ fn samples(item: &PaintCustom, other: &PaintCustom) -> bool {
         .data
         .downcast_ref::<Draw>()
         .and_then(|draw| draw.backdrop.as_ref())
-        .map(|backdrop| backdrop.bounds.intersect(&backdrop.content_mask.bounds));
-    drawn.is_some_and(|drawn| item.bounds.intersects(&drawn))
+        .map(|backdrop| backdrop.bounds.intersect(&backdrop.content_mask.bounds))
+        .filter(|bounds| !bounds.is_empty());
+    let sampled = item
+        .data
+        .downcast_ref::<Draw>()
+        .and_then(|draw| draw.backdrop.as_ref())
+        .map(|backdrop| {
+            let clip = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
+            if clip.is_empty() {
+                clip
+            } else {
+                let reach = ScaledPixels((backdrop.blur.sigma * BLUR_REACH).ceil());
+                clip.dilate(reach)
+            }
+        })
+        .unwrap_or(item.bounds);
+    drawn.is_some_and(|drawn| !sampled.is_empty() && sampled.intersects(&drawn))
 }
 
 fn validate_blur_sigma(sigma: f32) -> Result<()> {
